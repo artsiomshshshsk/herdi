@@ -70,7 +70,7 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           tar -xzf "dist/herdi-${{ matrix.target }}.tar.gz" -C "$tmp"
           bin="$tmp/Herdi.app/Contents/MacOS/Herdi"
-          lipo -verify_arch x86_64 "$bin"
+          lipo "$bin" -verify_arch x86_64
           arch -x86_64 "$bin" --version
       - uses: actions/upload-artifact@v4
         with:
