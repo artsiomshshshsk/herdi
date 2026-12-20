@@ -33,7 +33,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - uses: dtolnay/rust-toolchain@master
@@ -72,7 +72,7 @@ jobs:
           bin="$tmp/Herdi.app/Contents/MacOS/Herdi"
           lipo "$bin" -verify_arch x86_64
           arch -x86_64 "$bin" --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: herdi-${{ matrix.target }}
           path: dist/herdi-${{ matrix.target }}.tar.gz
@@ -85,8 +85,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
