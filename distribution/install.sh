@@ -53,6 +53,7 @@ entry=$(printf '%s' "$flat" | sed -n "s/.*\"$target\":{\([^}]*\)}.*/\1/p")
 url=$(printf '%s' "$entry" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
 want=$(printf '%s' "$entry" | sed -n 's/.*"sha256":"\([^"]*\)".*/\1/p')
 version=$(printf '%s' "$flat" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+core_min=$(printf '%s' "$flat" | sed -n 's/.*"core_min":"\([^"]*\)".*/\1/p')
 [ -n "$url" ] && [ -n "$want" ] || fail "no build for $target yet"
 
 say "Installing Herdi ${version:-} for $target..."
@@ -106,7 +107,17 @@ else
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" 2>/dev/null || true
 fi
 
-if [ ! -e "$bin/herdi-core" ] && ! command -v herdi-core >/dev/null 2>&1; then
+core_bin=""
+if [ -x "$bin/herdi-core" ]; then
+  core_bin="$bin/herdi-core"
+elif command -v herdi-core >/dev/null 2>&1; then
+  core_bin=$(command -v herdi-core)
+fi
+have_core=""
+if [ -n "$core_bin" ]; then
+  have_core=$("$core_bin" --version 2>/dev/null | awk '{print $2}' || true)
+fi
+if [ -z "$have_core" ] || { [ -n "$core_min" ] && [ "$have_core" != "$core_min" ]; }; then
   curl -fsSL "https://raw.githubusercontent.com/$core_repo/master/distribution/install.sh" | HERDI_INSTALL_DIR="$bin" HERDI_CORE_REPO="$core_repo" sh || say "herdi-core didn't install yet; Herdi will offer to install it on first launch."
 fi
 
