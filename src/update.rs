@@ -46,7 +46,7 @@ fn find_root() -> Option<PathBuf> {
 }
 
 /// The folder or bundle name inside a release tarball.
-const PACKED: &str = if cfg!(target_os = "macos") { "Herdr.app" } else { "herdr-app" };
+const PACKED: &str = if cfg!(target_os = "macos") { "Herdi.app" } else { "herdi" };
 
 fn beside(root: &Path, suffix: &str) -> PathBuf {
     let mut name = root.file_name().unwrap_or_default().to_os_string();
@@ -71,7 +71,7 @@ fn target() -> String {
 }
 
 fn releases() -> String {
-    std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into())
+    std::env::var("HERDI_RELEASES_URL").unwrap_or_default()
 }
 /// The core the app runs, from its `server.status`, and a newer release waiting.
 #[derive(Clone, Default, serde::Serialize)]
@@ -106,12 +106,12 @@ pub fn set_core(version: Option<String>, managed: Option<String>) {
 }
 
 fn checks_app() -> Option<PathBuf> {
-    root().filter(|_| option_env!("HERDR_APP_RELEASE").is_some() || std::env::var_os("HERDR_RELEASES_URL").is_some())
+    root().filter(|_| std::env::var_os("HERDI_RELEASES_URL").is_some())
 }
 
-/// A release build checks the core; a source build only when pointed at a test release server.
+/// Remote update checks are compiled out unless pointed at a test server via HERDI_RELEASES_URL.
 fn checks_core() -> bool {
-    option_env!("HERDR_APP_RELEASE").is_some() || std::env::var_os("HERDR_RELEASES_URL").is_some()
+    std::env::var_os("HERDI_RELEASES_URL").is_some()
 }
 
 #[derive(Default)]
@@ -593,20 +593,20 @@ fn run(cmd: &mut Command) -> Result<(), String> {
 
 fn exe_in(app: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        app.join("Contents/MacOS/Herdr")
+        app.join("Contents/MacOS/Herdi")
     } else {
-        app.join(format!("herdr-app{}", std::env::consts::EXE_SUFFIX))
+        app.join(format!("herdi{}", std::env::consts::EXE_SUFFIX))
     }
 }
 
-/// What `herdr-app --version` says in this folder or bundle (`0.2.0`).
+/// What `herdi --version` says in this folder or bundle (`0.2.0`).
 fn version_of(app: &Path) -> Option<String> {
     let out = crate::spawn::command(exe_in(app)).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() {
         return None;
     }
-    text.trim().strip_prefix("herdr-app ").map(str::to_owned)
+    text.trim().strip_prefix("herdi ").or_else(|| text.trim().strip_prefix("herdr-app ")).map(str::to_owned)
 }
 
 /// `a` is a later version than `b` (semver; `0.2.0-rc.1` comes before `0.2.0`).

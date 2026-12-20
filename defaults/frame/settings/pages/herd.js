@@ -23,7 +23,7 @@ function herdAddAction(status) {
   return null;
 }
 
-export const herdEnabled = () => Boolean(shared("herd.enabled"));
+export const herdEnabled = () => false;
 
 export const herdPage = {
   initHerd() {
@@ -394,12 +394,7 @@ export const herdPage = {
     }
 
     const subRow = h_flex().gap(6).items_center().flex_wrap()
-      .when(Boolean(subtitle), el => el.child(div().text_size(12).text_color(t.muted).child(subtitle)))
-      .when(cloud, el => el
-        .when(Boolean(subtitle), r => r.child(div().text_size(12).text_color(t.dim).child("·")))
-        .child(div().id("st-herd-cloud").text_size(12).text_color(t.accent).cursor_pointer()
-          .hover(s => s.opacity(0.8)).on_click((_e, cx) => cx.open_url("https://cloud.herdr.dev"))
-          .child("cloud.herdr.dev ↗")));
+      .when(Boolean(subtitle), el => el.child(div().text_size(12).text_color(t.muted).child(subtitle)));
     return v_flex().gap(5).rounded(11).border_1().border_color(paused ? t.working + "60" : t.subtleBorder)
       .bg(t.card)
       .child(h_flex().w_full().px(16).py(14).gap(12).items_center().justify_between()
