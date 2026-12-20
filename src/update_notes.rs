@@ -135,9 +135,6 @@ pub fn started(first_install: bool) {
     let state = Launch::new(record, env!("CARGO_PKG_VERSION"), first_install);
     save(&state.record);
     *launch = Some(state);
-    if crate::update::background_updates_allowed() {
-        std::thread::spawn(|| fetch_media(&all(), false));
-    }
 }
 
 pub fn cache(text: &str, manual: bool) {
@@ -196,27 +193,8 @@ fn preview_media(url: &str) -> bool {
     true
 }
 
-fn fetch_media(notes: &[Note], manual: bool) {
-    let dir = path("update-notes-media");
-    if std::fs::create_dir_all(&dir).is_err() { return; }
-    for media in notes.iter().flat_map(|n| &n.items).flat_map(|item| &item.media) {
-        let url = &media.path;
-        if preview_media(url) { continue; }
-        let file = media_path(url);
-        if file.is_file() { continue; }
-        if !manual && !crate::update::background_updates_allowed() { return; }
-        // The same URL may be in both the startup and newly fetched feed.
-        let temp = file.with_extension(format!("{:?}.new", std::thread::current().id()));
-        let result = crate::spawn::command(crate::update::system("curl"))
-            .args(["-fsSL", "--max-time", "30", "--max-filesize", "16777216", "-o"])
-            .arg(&temp).arg(url).stdin(std::process::Stdio::null()).output();
-        if result.is_ok_and(|out| out.status.success())
-            && std::fs::rename(&temp, &file).is_ok()
-        {
-            MEDIA.lock().unwrap().0.remove(&file);
-        }
-        let _ = std::fs::remove_file(temp);
-    }
+fn fetch_media(_notes: &[Note], _manual: bool) {
+    // External release-notes media downloads are compiled out in Herdi.
 }
 
 fn cached_media(file: &std::path::Path, root: &std::path::Path) -> Option<Media> {

@@ -444,9 +444,9 @@ pub enum Appearance {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UpdateMode {
-    #[default]
     Auto,
     Notify,
+    #[default]
     Off,
 }
 
@@ -501,14 +501,14 @@ impl Default for Person {
             terminal_cell_width: 1.0,
             terminal_scroll_speed: 1.0,
             ui_font: None,
-            telemetry: true,
+            telemetry: false,
             clipboard_write: true,
             copy_on_select: true,
             pane_scrollbars: true,
             minimum_contrast: 1.0,
             option_as_alt: OptionAsAlt::Auto,
             appearance: Appearance::System,
-            updates: UpdateMode::Auto,
+            updates: UpdateMode::Off,
             theme: None,
             colors: BTreeMap::new(),
             layouts: serde_json::Value::Null,
@@ -809,11 +809,8 @@ fn parse_person(text: &str) -> Result<Person, String> {
 
 /// The value of settings.json's own `telemetry`, read even when the file has
 /// another problem: an explicit `false` always counts.
-pub fn telemetry_setting(person: &Result<Person, String>) -> bool {
-    match person {
-        Ok(p) => p.telemetry,
-        Err(_) => raw_setting("telemetry").unwrap_or(true),
-    }
+pub fn telemetry_setting(_person: &Result<Person, String>) -> bool {
+    false
 }
 
 /// Honor an update choice even if another setting is invalid. Keep the current
@@ -828,13 +825,13 @@ pub fn updates_setting(person: &Result<Person, String>) -> Option<UpdateMode> {
 fn read_updates_setting(path: &std::path::Path) -> Option<UpdateMode> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(UpdateMode::Auto),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(UpdateMode::Off),
         Err(_) => return None,
     };
     let raw: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).ok()?;
     match raw.get("updates") {
         Some(value) => UpdateMode::deserialize(value).ok(),
-        None => Some(UpdateMode::Auto),
+        None => Some(UpdateMode::Off),
     }
 }
 

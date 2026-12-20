@@ -29,9 +29,9 @@ pub fn install_cli_link() {
     }
 }
 
-/// The core the app runs (`hc` until one is found).
+/// The core the app runs (`herdi-core` until one is found).
 pub fn path() -> PathBuf {
-    BIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_else(|| PathBuf::from("hc"))
+    BIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_else(|| PathBuf::from("herdi-core"))
 }
 
 /// A command that runs the active `herdr-core` (on the host or inside WSL).
@@ -83,9 +83,9 @@ fn path_for_core(path: &std::ffi::OsStr, bin: &Path, hc_names: &[String]) -> Opt
     std::env::join_paths(dirs).ok()
 }
 
-/// The file names a shell runs for `hc`.
+/// The file names a shell runs for `hdi`.
 fn hc_names() -> Vec<String> {
-    if cfg!(windows) { pathext_names(&std::env::var("PATHEXT").unwrap_or_default()) } else { vec!["hc".into()] }
+    if cfg!(windows) { pathext_names(&std::env::var("PATHEXT").unwrap_or_default()) } else { vec!["hdi".into(), "herdi-core".into()] }
 }
 
 /// Windows shells try each PATHEXT extension, and PowerShell also runs
@@ -120,14 +120,14 @@ fn merged_path(login: Option<&std::ffi::OsStr>, usual: &[PathBuf], current: &std
     std::env::join_paths(dirs).ok()
 }
 
-/// `hc X.Y.Z` if this binary is herdr-core and runs.
+/// `herdi-core X.Y.Z` if this binary is herdi-core and runs.
 pub fn version(bin: &Path) -> Option<String> {
     if crate::wsl::active().is_some() {
         return crate::wsl::version(bin).ok().flatten();
     }
     let out = crate::spawn::command(bin).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    (out.status.success() && text.starts_with("hc ")).then_some(text)
+    (out.status.success() && text.starts_with("herdi-core ")).then_some(text)
 }
 
 /// The first herdr-core found, or None; WSL reachability failures remain errors.
@@ -163,19 +163,17 @@ fn expand(p: &str, home: &Path) -> PathBuf {
 
 fn names(dir: &Path) -> [PathBuf; 2] {
     let exe = std::env::consts::EXE_SUFFIX;
-    [dir.join(format!("herdr-core{exe}")), dir.join(format!("hc{exe}"))]
+    [dir.join(format!("herdi-core{exe}")), dir.join(format!("hdi{exe}"))]
 }
 
 fn dirs_on(path: &std::ffi::OsStr) -> impl Iterator<Item = PathBuf> + '_ {
     std::env::split_paths(path)
 }
 
-/// Where herdr-core gets installed: its own installer and Herdr 1.x's
-/// (~/.local/bin), Homebrew, mise, Nix, cargo.
 fn usual_dirs(home: &Path) -> Vec<PathBuf> {
     if cfg!(windows) {
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData/Local"));
-        return vec![local.join("Programs/herdr-core"), home.join(".cargo/bin")];
+        return vec![local.join("Programs/herdi-core"), home.join(".cargo/bin")];
     }
     let mut dirs = vec![
         home.join(".local/bin"),
@@ -187,9 +185,8 @@ fn usual_dirs(home: &Path) -> Vec<PathBuf> {
         home.join(".cargo/bin"),
     ];
     if cfg!(target_os = "macos") {
-        dirs.push(home.join(".local/share/herdr-core/current/Contents/MacOS"));
-        // Older installers placed the bundle directly in herdr-core.
-        dirs.push(home.join(".local/share/herdr-core/Herdr Core.app/Contents/MacOS"));
+        dirs.push(home.join(".local/share/herdi-core/current/Contents/MacOS"));
+        dirs.push(home.join(".local/share/herdi-core/Herdi Core.app/Contents/MacOS"));
     }
     dirs
 }
@@ -235,34 +232,20 @@ fn login_path_answer(out: &str) -> Option<std::ffi::OsString> {
 /// Installs the core's latest release with its own installer (into
 /// ~/.local/bin, or HC_INSTALL_DIR), then finds it. Err: what went wrong.
 pub fn install() -> Result<PathBuf, String> {
-    let releases = std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into());
-    if crate::wsl::active().is_some() {
-        return crate::wsl::install_core(&releases);
-    }
-    let mut cmd = if cfg!(windows) {
-        let mut c = crate::spawn::command("powershell");
-        c.args(["-NoProfile", "-Command", &format!("irm {releases}/core/install.ps1 | iex")]);
-        c
-    } else {
-        let mut c = crate::spawn::command("sh");
-        c.args(["-c", &format!("curl -fsSL {releases}/core/install.sh | sh")]);
-        c
-    };
+    let script_url = std::env::var("HERDI_CORE_INSTALL_URL").unwrap_or_else(|_| {
+        "https://raw.githubusercontent.com/artsiomshshshsk/herdi-core/master/distribution/install.sh".into()
+    });
+    let mut cmd = crate::spawn::command("sh");
+    cmd.args(["-c", &format!("curl -fsSL {script_url} | sh")]);
     let out = cmd.stdin(Stdio::null()).output().map_err(|e| format!("cannot run the installer: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(if err.is_empty() { "the installer failed".into() } else { err });
     }
     let home = crate::mods::home();
-    let dir = std::env::var_os("HC_INSTALL_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        if cfg!(windows) {
-            usual_dirs(&home).remove(0)
-        } else {
-            home.join(".local/bin")
-        }
-    });
-    let bin = dir.join(format!("herdr-core{}", std::env::consts::EXE_SUFFIX));
-    version(&bin).map(|_| bin).ok_or_else(|| "installed, but herdr-core doesn't run".into())
+    let dir = std::env::var_os("HERDI_INSTALL_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".local/bin"));
+    let bin = dir.join(format!("herdi-core{}", std::env::consts::EXE_SUFFIX));
+    version(&bin).map(|_| bin).ok_or_else(|| "installed, but herdi-core doesn't run".into())
 }
 
 /// Updates the core to its latest release (`hc update`: same generation only,
@@ -314,45 +297,8 @@ fn bundle_completion_writable(bin: &Path) -> bool {
 /// Old core updaters copied only the bare executable. Finish that upgrade
 /// with the current installer, which retains the complete signed app bundle.
 #[cfg(target_os = "macos")]
-fn ensure_core_bundle(version: &str) -> Result<(), String> {
-    let bin = path();
-    let resolved = bin.canonicalize().unwrap_or_else(|_| bin.clone());
-    if !bundle_completion_path(&resolved, &crate::mods::home()) || !bundle_completion_writable(&resolved) {
-        return Ok(());
-    }
-    // Never replace a contributor's build, package-manager core, or a host app.
-    let official = crate::spawn::command("/usr/bin/codesign")
-        .args(["--verify", "--strict", "-R", "=identifier \"dev.herdr.core\" and anchor apple generic and certificate leaf[subject.OU] = \"2W9652Q7QR\""])
-        .arg(&bin).output().is_ok_and(|out| out.status.success());
-    if !official {
-        return Ok(());
-    }
-    let releases = std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into());
-    let mut cmd = crate::spawn::command("sh");
-    cmd.args([
-        "-c",
-        BUNDLE_INSTALL_SCRIPT,
-        "sh",
-        &releases,
-    ]);
-    cmd.env("HC_BUNDLE_ONLY", "1");
-    if let Some(v) = version.strip_prefix("hc ") {
-        cmd.env("HC_VERSION", v);
-    }
-    if resolved.is_absolute()
-        && let Some(dir) = resolved.parent()
-    {
-        cmd.env("HC_INSTALL_DIR", dir);
-    }
-    let out = cmd
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot finish core bundle installation: {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
-    }
+fn ensure_core_bundle(_version: &str) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(test)]
